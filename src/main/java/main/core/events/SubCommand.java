@@ -2,12 +2,8 @@ package main.core.events;
 
 import lombok.AllArgsConstructor;
 import main.config.BotStartConfig;
-import main.core.core.NoticeRegistry;
-import main.core.core.TrackingUser;
+import main.core.core.TrackingPrivacy;
 import main.jsonparser.ParserClass;
-import main.model.entity.Server;
-import main.model.entity.Subs;
-import main.model.repository.NoticeRepository;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
@@ -15,7 +11,6 @@ import org.jetbrains.annotations.NotNull;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
-import java.util.Set;
 
 @Service
 @AllArgsConstructor
@@ -23,8 +18,7 @@ public class SubCommand {
 
     private static final ParserClass jsonParsers = new ParserClass();
 
-    private final NoticeRepository noticeRepository;
-    private final static NoticeRegistry instance = NoticeRegistry.getInstance();
+    private final TrackingPrivacy trackingPrivacy;
 
     public void sub(@NotNull SlashCommandInteractionEvent event) {
         var guildIdString = Objects.requireNonNull(event.getGuild()).getId();
@@ -48,50 +42,13 @@ public class SubCommand {
             return;
         }
 
-        if (BotStartConfig.getMapLocks().containsKey(userDest.getId())) {
-            String cannotSubToThisUser = jsonParsers.getTranslation("cannot_sub_to_this_user", guildIdString);
-            event.getHook().sendMessage(cannotSubToThisUser).setEphemeral(true).queue();
-            return;
-        }
-
-        Server server = instance.getServer(guildIdLong);
-
-        if (server != null) {
-            TrackingUser trackingUser = instance.getUser(guildIdLong, userDest.getIdLong());
-
-            if (trackingUser != null) {
-                Set<Long> userListSet = trackingUser.getUserListSet();
-                if (userListSet.contains(user.getIdLong())) {
-                    String youAlreadyTracked = jsonParsers.getTranslation("you_already_tracked", guildIdString);
-                    event.getHook().sendMessage(youAlreadyTracked).setEphemeral(true).queue();
-                } else {
-                    saveUserTracking(event, server, userDest);
-                }
-            } else {
-                saveUserTracking(event, server, userDest);
-            }
-        } else {
-            Long check = BotStartConfig.getCommandId("check");
-
-            String youCannotSetChannel = String.format(jsonParsers.getTranslation("you_cannot_set_channel", guildIdString), check);
-            event.getHook().sendMessage(youCannotSetChannel).setEphemeral(true).queue();
-        }
-    }
-
-    private void saveUserTracking(@NotNull SlashCommandInteractionEvent event, Server server, @NotNull User userDest) {
-        var guildIdString = Objects.requireNonNull(event.getGuild()).getId();
-        Long guildIdLong = event.getGuild().getIdLong();
-        var user = event.getUser();
-
-        Subs notice = new Subs();
-        notice.setServer(server);
-        notice.setUserId(user.getIdLong());
-        notice.setUserTrackingId(userDest.getId());
-        noticeRepository.save(notice);
-
-        instance.sub(guildIdLong, user.getIdLong(), userDest.getIdLong());
-
-        String nowYouWillReceive = String.format(jsonParsers.getTranslation("now_you_will_receive", guildIdString), userDest.getIdLong());
-        event.getHook().sendMessage(nowYouWillReceive).setEphemeral(true).queue();
+        String response = switch (trackingPrivacy.subscribe(guildIdLong, user.getIdLong(), userDest.getIdLong())) {
+            case BLOCKED -> jsonParsers.getTranslation("cannot_sub_to_this_user", guildIdString);
+            case ALREADY_SUBSCRIBED -> jsonParsers.getTranslation("you_already_tracked", guildIdString);
+            case NO_NOTIFICATION_CHANNEL -> String.format(jsonParsers.getTranslation("you_cannot_set_channel", guildIdString),
+                    BotStartConfig.getCommandId("check"));
+            case SUBSCRIBED -> String.format(jsonParsers.getTranslation("now_you_will_receive", guildIdString), userDest.getIdLong());
+        };
+        event.getHook().sendMessage(response).setEphemeral(true).queue();
     }
 }

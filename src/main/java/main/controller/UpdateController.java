@@ -5,12 +5,15 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import main.core.NoticeMeUtils;
 import main.core.events.*;
+import main.jsonparser.ParserClass;
 import main.model.repository.*;
+import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.events.guild.GuildJoinEvent;
 import net.dv8tion.jda.api.events.guild.GuildLeaveEvent;
 import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
+import net.dv8tion.jda.api.interactions.callbacks.IReplyCallback;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.stereotype.Component;
 
@@ -22,12 +25,17 @@ import java.util.Objects;
 @Component
 public class UpdateController {
 
+    private static final ParserClass translations = new ParserClass();
+
     //REPO
     private final NoticeRepository noticeRepository;
     private final GuildRepository guildRepository;
     private final LanguageRepository languageRepository;
-    private final LockRepository lockRepository;
     private final GenderRepository genderRepository;
+    private final LockCommand lockCommand;
+    private final UnlockCommand unlockCommand;
+    private final SubCommand subCommand;
+    private final UserJoinEvent userJoinEvent;
 
     public void processEvent(Object event) {
         distributeEventsByType(event);
@@ -58,24 +66,20 @@ public class UpdateController {
                 helpCommand.help(event);
             }
             case "language" -> {
-                LanguageCommand languageCommand = new LanguageCommand(languageRepository);
-                languageCommand.language(event);
+                if (requireAdministrator(event)) {
+                    new LanguageCommand(languageRepository).language(event);
+                }
             }
-            case "lock" -> {
-                LockCommand lockCommand = new LockCommand(lockRepository, noticeRepository);
-                lockCommand.lock(event);
-            }
-            case "unlock" -> {
-                UnlockCommand unlockCommand = new UnlockCommand(lockRepository);
-                unlockCommand.unlock(event);
-            }
+            case "lock" -> lockCommand.lock(event);
+            case "unlock" -> unlockCommand.unlock(event);
             case "donate" -> {
                 DonateCommand donateCommand = new DonateCommand();
                 donateCommand.donate(event);
             }
             case "delete" -> {
-                DeleteCommand deleteCommand = new DeleteCommand();
-                deleteCommand.delete(event);
+                if (requireAdministrator(event)) {
+                    new DeleteCommand().delete(event);
+                }
             }
             case "gender" -> {
                 GenderCommand genderCommand = new GenderCommand(genderRepository);
@@ -86,13 +90,11 @@ public class UpdateController {
                 listCommand.list(event);
             }
             case "setup" -> {
-                SetupCommand setupCommand = new SetupCommand(guildRepository);
-                setupCommand.setup(event);
+                if (requireAdministrator(event)) {
+                    new SetupCommand(guildRepository).setup(event);
+                }
             }
-            case "sub" -> {
-                SubCommand subCommand = new SubCommand(noticeRepository);
-                subCommand.sub(event);
-            }
+            case "sub" -> subCommand.sub(event);
             case "unsub" -> {
                 UnSubCommand unSubCommand = new UnSubCommand(noticeRepository);
                 unSubCommand.unsub(event);
@@ -114,10 +116,22 @@ public class UpdateController {
 
         String buttonId = event.getButton().getCustomId();
 
-        if (Objects.equals(buttonId, NoticeMeUtils.BUTTON_DELETE)) {
+        if (Objects.equals(buttonId, NoticeMeUtils.BUTTON_DELETE) && requireAdministrator(event)) {
             DeleteButton deleteButton = new DeleteButton(guildRepository);
             deleteButton.delete(event);
         }
+    }
+
+    private boolean requireAdministrator(IReplyCallback event) {
+        var guild = event.getGuild();
+        var member = event.getMember();
+        if (guild != null && member != null && member.hasPermission(Permission.ADMINISTRATOR)) {
+            return true;
+        }
+
+        String guildId = guild == null ? "" : guild.getId();
+        event.reply(translations.getTranslation("administrator_required", guildId)).setEphemeral(true).queue();
+        return false;
     }
 
     private void joinEvent(@NotNull GuildJoinEvent event) {
@@ -134,7 +148,6 @@ public class UpdateController {
         if (event.getMember().getUser().isBot()) return;
         if (event.getChannelJoined() == null) return;
 
-        UserJoinEvent userJoinEvent = new UserJoinEvent();
         userJoinEvent.userJoin(event);
     }
 }

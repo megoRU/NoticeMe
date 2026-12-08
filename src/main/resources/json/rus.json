@@ -1,4 +1,6 @@
 {
+  "administrator_required": "Для этого действия нужно право «Администратор».",
+  "tracking_change_failed": "Не удалось изменить настройку отслеживания. Попробуйте ещё раз.",
   "user_enter_to_channel": "%s %s в канал: %s \n%s",
   "user_enter_female": "зашла",
   "user_enter_male": "зашёл",

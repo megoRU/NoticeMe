@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import main.core.CoreBot;
 import main.core.core.NoticeRegistry;
+import main.core.core.TrackingPrivacy;
 import main.jsonparser.ParserClass;
 import main.model.entity.*;
 import main.model.repository.*;
@@ -50,7 +51,6 @@ public class BotStartConfig {
     public static final String activity = "/sub | ";
 
     private static final ConcurrentMap<String, Language.LanguageEnum> mapLanguages = new ConcurrentHashMap<>();
-    private static final ConcurrentMap<String, Lock.Locked> mapLocks = new ConcurrentHashMap<>();
     private static final ConcurrentMap<String, Gender.GenderType> mapGenders = new ConcurrentHashMap<>();
     private final static Map<String, Long> commandMap = new HashMap<>();
 
@@ -60,7 +60,7 @@ public class BotStartConfig {
     //REPOSITORY
     private final NoticeRepository noticeRepository;
     private final LanguageRepository languageRepository;
-    private final LockRepository lockRepository;
+    private final TrackingPrivacy trackingPrivacy;
     private final GuildRepository guildRepository;
     private final GenderRepository genderRepository;
 
@@ -77,7 +77,7 @@ public class BotStartConfig {
             getLanguages();
             getGenders();
             getAllServers();
-            getLockStatus();
+            trackingPrivacy.loadLocks();
             getAllUsers();
 
             List<GatewayIntent> intents = new ArrayList<>(
@@ -358,20 +358,6 @@ public class BotStartConfig {
         }
     }
 
-    private void getLockStatus() {
-        try {
-            List<Lock> lockList = lockRepository.findAll();
-            for (Lock lock : lockList) {
-                if (lock.getLocked().equals(Lock.Locked.LOCKED)) {
-                    mapLocks.put(lock.getUserId().toString(), Lock.Locked.LOCKED);
-                }
-            }
-            System.out.println("getLockStatus()");
-        } catch (Exception e) {
-            log.error(e.getMessage(), e);
-        }
-    }
-
     private void getAllServers() {
         try {
             NoticeRegistry instance = NoticeRegistry.getInstance();
@@ -395,7 +381,9 @@ public class BotStartConfig {
                 Long guildId = notice.getServer().getGuildIdLong();
                 Long userIdTracker = Long.valueOf(notice.getUserTrackingId());
                 Long userId = notice.getUserId();
-                instance.sub(guildId, userId, userIdTracker);
+                if (!trackingPrivacy.isBlocked(userIdTracker)) {
+                    instance.sub(guildId, userId, userIdTracker);
+                }
             }
             System.out.println("getAllUsers()");
         } catch (Exception e) {
@@ -405,10 +393,6 @@ public class BotStartConfig {
 
     public static Map<String, Language.LanguageEnum> getMapLanguages() {
         return mapLanguages;
-    }
-
-    public static Map<String, Lock.Locked> getMapLocks() {
-        return mapLocks;
     }
 
     public static Map<String, Gender.GenderType> getMapGenders() {

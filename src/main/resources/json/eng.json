@@ -3,6 +3,8 @@
   "user_enter_female": "has entered",
   "user_enter_male": "has entered",
   "language_set": "Language saved successfully",
+  "administrator_required": "This action requires the Administrator permission.",
+  "tracking_change_failed": "Could not change your tracking preference. Please try again.",
   "yourself": "You can't choose yourself",
   "bot": "You can't choose a bot",
   "you_cannot_set_channel" :"You haven't set up a notification channel yet.\nUse: </setup:%s>",
